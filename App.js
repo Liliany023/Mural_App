@@ -8,20 +8,38 @@ import {
   Alert,
   ScrollView,
   ImageBackground,
-  Image,
   Dimensions,
   Modal,
+  ActivityIndicator,
 } from 'react-native';
+import { useFonts, BreeSerif_400Regular } from '@expo-google-fonts/bree-serif';
 
 const API_URL = 'https://api-mural.onrender.com/recados';
 const { width, height } = Dimensions.get('window');
 
 // Importar as imagens com o caminho ajustado para a pasta 'assets'
 const fundoImage = require('./assets/fundo2.png');
-const recadoAmareloImage = require('./assets/recado-amarelo.png');
-const recadoAzulImage = require('./assets/recado-azul.png');
-const recadoRosaImage = require('./assets/recado-rosa.png');
-const recadoVerdeImage = require('./assets/recado-verde.png');
+
+// Cores dos recados
+const CORES_RECADO = ['#FEEA84', '#99D5F0', '#F9C0C3', '#B4E0C4']; // Amarelo, Azul, Rosa, Verde
+
+// Componente funcional para lidar com o carregamento da fonte
+const AppWithFonts = () => {
+  let [fontsLoaded] = useFonts({
+    BreeSerif_400Regular,
+  });
+
+  if (!fontsLoaded) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#0000ff" />
+        <Text>Carregando...</Text>
+      </View>
+    );
+  }
+
+  return <App />;
+};
 
 class App extends Component {
   state = {
@@ -39,15 +57,11 @@ class App extends Component {
 
   buscarRecados = async () => {
     try {
-      console.log('Tentando buscar recados da API...');
       const response = await fetch(API_URL);
       if (!response.ok) {
-        console.error(`Erro na resposta da API: ${response.statusText}`);
         throw new Error(`Erro ao buscar dados: ${response.statusText}`);
       }
       const recados = await response.json();
-      console.log('Recados recebidos:', recados);
-      // Ordenar por data (do mais novo para o mais antigo) por padrão
       const recadosOrdenadosPorData = [...recados].sort((a, b) => new Date(b.data_criacao) - new Date(a.data_criacao));
       this.setState({ recados: recadosOrdenadosPorData });
     } catch (error) {
@@ -75,9 +89,7 @@ class App extends Component {
       Alert.alert('Atenção', 'Por favor, preencha seu nome e a mensagem.');
       return;
     }
-
     this.setState({ carregando: true });
-
     try {
       const novoRecado = { autor, mensagem };
       const response = await fetch(API_URL, {
@@ -87,11 +99,9 @@ class App extends Component {
         },
         body: JSON.stringify(novoRecado),
       });
-
       if (!response.ok) {
         throw new Error('Falha ao enviar o recado para a API.');
       }
-
       Alert.alert('Sucesso!', 'Seu recado foi publicado no mural.');
       this.setState({ autor: '', mensagem: '', isModalVisible: false });
       this.buscarRecados();
@@ -118,10 +128,8 @@ class App extends Component {
     this.setState((prevState) => {
       let recadosOrdenados;
       if (prevState.ordenadoPorAutor) {
-        // Se já está ordenado por autor, reordena por data
         recadosOrdenados = [...prevState.recados].sort((a, b) => new Date(b.data_criacao) - new Date(a.data_criacao));
       } else {
-        // Ordena por autor
         recadosOrdenados = [...prevState.recados].sort((a, b) => {
           const autorA = a.autor.toUpperCase();
           const autorB = b.autor.toUpperCase();
@@ -138,30 +146,25 @@ class App extends Component {
   };
 
   renderPostIt = (recado, index) => {
-    const postItImages = [
-      recadoAmareloImage,
-      recadoAzulImage,
-      recadoRosaImage,
-      recadoVerdeImage,
-    ];
-    const imageSource = postItImages[index % postItImages.length];
+    const backgroundColor = CORES_RECADO[index % CORES_RECADO.length];
 
     return (
-      <View key={recado._id} style={styles.recadoContainer}>
-        <ImageBackground source={imageSource} style={styles.recadoPost}>
+      <View key={recado._id} style={[styles.recadoContainer, { backgroundColor }]}>
+        <View style={styles.recadoContent}>
           <Text style={styles.recadoAutor}>{recado.autor}</Text>
-          <Text style={styles.recadoMensagem}>{recado.mensagem}</Text>
+          <ScrollView style={styles.recadoTextScroll}>
+            <Text style={styles.recadoMensagem}>{recado.mensagem}</Text>
+          </ScrollView>
           <Text style={styles.recadoData}>
             {this.formatarData(recado.data_criacao)}
           </Text>
-        </ImageBackground>
+        </View>
       </View>
     );
   };
 
   render() {
-    const { recados, autor, mensagem, isModalVisible, carregando, ordenadoPorAutor } =
-      this.state;
+    const { recados, autor, mensagem, isModalVisible, carregando, ordenadoPorAutor } = this.state;
 
     return (
       <ImageBackground source={fundoImage} style={styles.background}>
@@ -181,13 +184,8 @@ class App extends Component {
           {recados.map(this.renderPostIt)}
         </ScrollView>
 
-        <TouchableOpacity
-          style={styles.addButton}
-          onPress={this.toggleModal}
-        >
-          <View style={styles.addButtonContent}>
-            <Text style={styles.addButtonText}>+</Text>
-          </View>
+        <TouchableOpacity style={styles.addButton} onPress={this.toggleModal}>
+          <Text style={styles.addButtonText}>+</Text>
         </TouchableOpacity>
 
         <Modal
@@ -196,15 +194,18 @@ class App extends Component {
           visible={isModalVisible}
           onRequestClose={this.toggleModal}
         >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalContent}>
+          <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPressOut={this.toggleModal}>
+            <View style={styles.modalContent} onStartShouldSetResponder={() => true}>
+              <TouchableOpacity style={styles.closeButton} onPress={this.toggleModal}>
+                <Text style={styles.closeButtonText}>×</Text>
+              </TouchableOpacity>
               <Text style={styles.modalTitle}>Novo aviso</Text>
               <View style={styles.inputContainer}>
                 <Text style={styles.inputLabel}>Nome do autor:</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { fontFamily: 'BreeSerif_400Regular' }]}
                   placeholder="Escreva aqui seu nome"
-                  placeholderTextColor="#999"
+                  placeholderTextColor="#b3b3b3"
                   value={autor}
                   onChangeText={(text) => this.setState({ autor: text })}
                 />
@@ -212,9 +213,9 @@ class App extends Component {
               <View style={styles.inputContainer}>
                 <Text style={styles.inputLabel}>Aviso:</Text>
                 <TextInput
-                  style={[styles.input, styles.textArea]}
+                  style={[styles.input, styles.textArea, { fontFamily: 'BreeSerif_400Regular', textAlignVertical: 'top' }]}
                   placeholder="Escreva aqui seu aviso"
-                  placeholderTextColor="#999"
+                  placeholderTextColor="#b3b3b3"
                   value={mensagem}
                   onChangeText={(text) => this.setState({ mensagem: text })}
                   multiline
@@ -230,7 +231,7 @@ class App extends Component {
                 </Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </TouchableOpacity>
         </Modal>
       </ImageBackground>
     );
@@ -238,38 +239,37 @@ class App extends Component {
 }
 
 const styles = StyleSheet.create({
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   background: {
     flex: 1,
     resizeMode: 'cover',
-    width: width,
-    height: height,
-    paddingTop: 50,
+    width: '100%',
+    height: '100%',
   },
   header: {
+    paddingTop: 50,
     alignItems: 'center',
-    marginBottom: 20,
   },
   titleText: {
     fontSize: 32,
     fontWeight: 'bold',
     color: '#000',
-    backgroundColor: 'white',
+    backgroundColor: 'transparent',
+    fontFamily: 'BreeSerif_400Regular',
     paddingHorizontal: 20,
-    paddingVertical: 5,
-    borderRadius: 10,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-    elevation: 5,
   },
   ordenarButton: {
     marginTop: 10,
     backgroundColor: 'white',
     paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: 5,
+    paddingHorizontal: 15,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#000',
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.22,
@@ -279,38 +279,48 @@ const styles = StyleSheet.create({
   ordenarButtonText: {
     color: '#000',
     fontSize: 14,
+    fontFamily: 'BreeSerif_400Regular',
   },
   muralContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center', // Garante que os post-its sejam centralizados horizontalmente
+    alignItems: 'center',
     paddingVertical: 10,
-    paddingHorizontal: 15,
+    paddingHorizontal: 10,
   },
   recadoContainer: {
-    // A largura foi ajustada para ser flexível e se adaptar à tela
-    width: '45%', // Ajustado para 45% para que caibam dois por linha com margem
-    margin: 5,
-  },
-  recadoPost: {
-    minHeight: 150,
-    paddingTop: 30,
+    width: '80%',
+    minHeight: 180,
+    marginBottom: 20,
+    paddingVertical: 20, // Espaçamento interno para o conteúdo
     paddingHorizontal: 15,
-    paddingBottom: 15,
-    resizeMode: 'contain',
+    borderRadius: 10, // Arredonda os cantos da caixa
+    shadowColor: '#000', // Sombra para dar profundidade
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+  },
+  recadoContent: {
+    flex: 1,
+    width: '100%',
     justifyContent: 'space-between',
+    alignItems: 'flex-start',
+  },
+  recadoTextScroll: {
+    flex: 1,
   },
   recadoAutor: {
     fontSize: 16,
     fontWeight: 'bold',
     marginBottom: 5,
     textAlign: 'left',
+    fontFamily: 'BreeSerif_400Regular',
   },
   recadoMensagem: {
     fontSize: 14,
-    flex: 1,
     textAlign: 'left',
     lineHeight: 18,
+    color: '#000',
+    fontFamily: 'BreeSerif_400Regular',
   },
   recadoData: {
     fontSize: 10,
@@ -318,6 +328,7 @@ const styles = StyleSheet.create({
     marginTop: 5,
     color: '#555',
     textAlign: 'right',
+    fontFamily: 'BreeSerif_400Regular',
   },
   addButton: {
     position: 'absolute',
@@ -335,11 +346,6 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 5,
   },
-  addButtonContent: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
   addButtonText: {
     fontSize: 40,
     color: '#000',
@@ -353,20 +359,39 @@ const styles = StyleSheet.create({
   },
   modalContent: {
     width: '90%',
-    backgroundColor: '#fff',
-    borderRadius: 15,
-    padding: 20,
+    maxWidth: 400,
+    backgroundColor: '#D1A384',
+    borderRadius: 20,
+    padding: 25,
+    paddingTop: 50,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 5 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 10,
   },
+  closeButton: {
+    position: 'absolute',
+    top: 10,
+    right: 10,
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 1,
+  },
+  closeButtonText: {
+    fontSize: 32,
+    fontWeight: 'bold',
+    color: '#000',
+    fontFamily: 'BreeSerif_400Regular',
+  },
   modalTitle: {
-    fontSize: 24,
+    fontSize: 28,
     fontWeight: 'bold',
     marginBottom: 20,
     textAlign: 'center',
+    fontFamily: 'BreeSerif_400Regular',
   },
   inputContainer: {
     marginBottom: 15,
@@ -375,31 +400,39 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     marginBottom: 5,
+    fontFamily: 'BreeSerif_400Regular',
   },
   input: {
-    backgroundColor: '#f0f0f0',
+    backgroundColor: '#fff',
     borderRadius: 10,
     padding: 15,
     fontSize: 16,
-    borderColor: '#ccc',
     borderWidth: 1,
+    borderColor: '#000',
   },
   textArea: {
     minHeight: 120,
-    textAlignVertical: 'top',
   },
   submitButton: {
-    backgroundColor: '#34a853',
-    borderRadius: 10,
+    backgroundColor: '#fff',
+    borderRadius: 25,
     padding: 15,
     alignItems: 'center',
-    marginTop: 10,
+    marginTop: 20,
+    width: '65%', 
+    alignSelf: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
   },
   submitButtonText: {
-    color: 'white',
+    color: '#000',
     fontSize: 18,
     fontWeight: 'bold',
+    fontFamily: 'BreeSerif_400Regular',
   },
 });
 
-export default App;
+export default AppWithFonts;
